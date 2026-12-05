@@ -1,45 +1,34 @@
 # python elastic.py
-# python elastic.py 20 3
 #
-# Elasticity: workers are added when the workload grows and leave by themselves when there is nothing left to do.
-import queue, sys, threading, time
+# Elasticity: workers are added when the load grows (scale out) and leave by themselves when idle (scale in).
+import queue, threading, time
 
-TASKS = max(0, int(sys.argv[1])) if len(sys.argv) > 1 else 15    # total tasks
-START = max(0, int(sys.argv[2])) if len(sys.argv) > 2 else 2     # workers at the start
+tasks, workers = queue.Queue(), []
 
-tasks, done, threads = queue.Queue(), [], []
-
-def worker(wid):
+def worker(n):
     while True:
         try:
-            t = tasks.get(timeout=1)               # nothing for 1 s -> scale in
+            t = tasks.get(timeout=1)                 # idle for 1 s -> leave
         except queue.Empty:
-            print(f"worker-{wid}: queue empty, leaving (scale in)")
+            print(f"worker-{n} leaves (scale in)")
             return
-        time.sleep(0.3)                            # pretend work
-        done.append(t)
-        print(f"worker-{wid}: finished task {t}")
+        time.sleep(0.3)                              # pretend work
+        print(f"worker-{n} finished task {t}")
 
-def add_workers(n):
-    for _ in range(n):
-        threads.append(threading.Thread(target=worker, args=(len(threads) + 1,)))
-        threads[-1].start()
+def add_workers(count):
+    for _ in range(count):
+        workers.append(threading.Thread(target=worker, args=(len(workers) + 1,)))
+        workers[-1].start()
 
-first = min(5, TASKS)
-for t in range(1, first + 1):
+for t in range(1, 6):                                # small load
     tasks.put(t)
-print(f"start: {first} tasks, {START} workers")
-add_workers(START)
+add_workers(2)
 time.sleep(0.5)
 
-print(f"workload increases: {TASKS - first} more tasks")
-for t in range(first + 1, TASKS + 1):
+print("load increases -> adding 3 workers (scale out)")
+for t in range(6, 16):                               # big load
     tasks.put(t)
-if tasks.qsize():
-    extra = max(1, tasks.qsize() // 3)             # add workers in proportion to the backlog
-    print(f"adding {extra} workers (scale out)")
-    add_workers(extra)
+add_workers(3)
 
-for t in threads:
-    t.join()
-print(f"done: {len(done)} of {TASKS} tasks finished, {len(threads)} workers used in total")
+for w in workers:
+    w.join()
